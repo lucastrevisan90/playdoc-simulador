@@ -5,6 +5,7 @@ import {
   AlertCircle,
   BookOpenCheck,
   Brain,
+  Clock,
   FileText,
   Flame,
   GraduationCap,
@@ -14,6 +15,7 @@ import {
   Play,
   ShieldCheck,
   Sparkles,
+  Trash2,
   Upload,
   Wand2,
   X,
@@ -25,6 +27,7 @@ import type {
   ExampleDocument,
   GameMode,
   LearnFormatChoice,
+  LocalHistoryItem,
 } from "@/types/game";
 
 interface UploadScreenProps {
@@ -39,6 +42,8 @@ interface UploadScreenProps {
   onStartFromExample: (example: ExampleDocument) => void;
   errorMessage: string | null;
   onClearError: () => void;
+  history: LocalHistoryItem[];
+  onClearHistory: () => void;
 }
 
 const LEARN_FORMATS: {
@@ -94,6 +99,8 @@ export function UploadScreen({
   onStartFromExample,
   errorMessage,
   onClearError,
+  history,
+  onClearHistory,
 }: UploadScreenProps) {
   const [inputTab, setInputTab] = useState<"pdf" | "text">("pdf");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -453,8 +460,8 @@ export function UploadScreen({
                     Arraste seu PDF aqui ou clique para escolher
                   </div>
                   <p className="text-xs text-slate-500">
-                    PDF com texto selecionável · Até {LIMITS.MAX_PAGES} páginas
-                    e {LIMITS.MAX_FILE_SIZE_LABEL}
+                    PDF normal ou escaneado (OCR gratuito) · Até{" "}
+                    {LIMITS.MAX_PAGES} páginas e {LIMITS.MAX_FILE_SIZE_LABEL}
                   </p>
                 </div>
               )}
@@ -601,6 +608,46 @@ export function UploadScreen({
           })}
         </div>
       </section>
+
+      {/* Histórico local gratuito (só aparece se houver registros) */}
+      {history.length > 0 && (
+        <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2 className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-800">
+              <Clock className="h-4 w-4 text-indigo-600" />
+              Suas últimas análises (salvas só neste navegador)
+            </h2>
+            <button
+              type="button"
+              onClick={onClearHistory}
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-slate-400 hover:bg-slate-100 hover:text-rose-600"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Limpar
+            </button>
+          </div>
+          <div className="divide-y divide-slate-100">
+            {history.map((item) => (
+              <div
+                key={item.id}
+                className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-bold text-slate-900">
+                    {item.documentTitle}
+                  </div>
+                  <div className="truncate text-slate-500">
+                    {item.verdictSummary}
+                  </div>
+                </div>
+                <span className="shrink-0 rounded-full bg-indigo-50 px-2.5 py-1 font-bold text-indigo-700">
+                  {item.scoreLabel}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

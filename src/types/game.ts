@@ -15,9 +15,12 @@ export type Difficulty = "leve" | "puxada";
 
 export type OptionId = "A" | "B" | "C";
 
+export type AdherenceLevel = "alinhado" | "ressalva" | "incompativel";
+
 export interface ScenarioOption {
   id: OptionId;
   text: string;
+  alignment?: AdherenceLevel; // Usado no modo "Avaliar se vale aceitar"
 }
 
 export interface Scenario {
@@ -36,6 +39,7 @@ export interface DocumentVerdict {
   summary: string;
   recommendation?: "aceitar" | "atencao" | "recusar";
   keyPoints: string[];
+  notRecommendedIf?: string[]; // Ex: ["Não recomendo se você não pode esperar 45 dias para receber."]
 }
 
 export interface GameSession {
@@ -51,6 +55,16 @@ export interface UserAnswer {
   scenarioId: number;
   selectedOptionId: OptionId;
   isCorrect: boolean;
+  alignment?: AdherenceLevel; // Usado no modo "Avaliar se vale aceitar"
+}
+
+export interface LocalHistoryItem {
+  id: string;
+  documentTitle: string;
+  mode: QuizMode;
+  dateIso: string;
+  scoreLabel: string; // Ex: "4/5 acertos" ou "80% de aderência"
+  verdictSummary: string;
 }
 
 // --- Estruturas do modo "Aprender conteúdo" ---

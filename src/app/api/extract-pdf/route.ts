@@ -1,8 +1,34 @@
+import { GoogleGenAI } from "@google/genai";
 import { NextResponse } from "next/server";
 import { extractText, getDocumentProxy } from "unpdf";
 import { LIMITS } from "@/lib/limits";
 
 export const runtime = "nodejs";
+
+async function extractTextWithGeminiOCR(buffer: Buffer): Promise<string> {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) {
+    return "";
+  }
+
+  const ai = new GoogleGenAI({ apiKey });
+  const base64Pdf = buffer.toString("base64");
+
+  const response = await ai.models.generateContent({
+    model: "gemini-3.5-flash-lite",
+    contents: [
+      {
+        inlineData: {
+          mimeType: "application/pdf",
+          data: base64Pdf,
+        },
+      },
+      "Extraia e transcreva fielmente todo o texto legível deste documento PDF escaneado em português, preservando títulos, itens e números de cláusulas. Não invente nada e não faça comentários extras, retorne apenas o texto extraído.",
+    ],
+  });
+
+  return (response.text || "").replace(/\s+/g, " ").trim();
+}
 
 export async function POST(request: Request) {
   try {
@@ -33,7 +59,7 @@ export async function POST(request: Request) {
     if (file.size > LIMITS.MAX_FILE_SIZE_BYTES) {
       return NextResponse.json(
         {
-          error: `Este PDF ultrapassa o limite de ${LIMITS.MAX_FILE_SIZE_LABEL} desta primeira versão. Envie um arquivo menor ou cole apenas o trecho mais importante.`,
+          error: `Este PDF ultrapassa o limite gratuito de ${LIMITS.MAX_FILE_SIZE_LABEL}. Tente comprimir o PDF ou colar o texto na aba de texto.`,
         },
         { status: 400 }
       );
@@ -41,9 +67,11 @@ export async function POST(request: Request) {
 
     const arrayBuffer = await file.arrayBuffer();
     const uint8Array = new Uint8Array(arrayBuffer);
+    const buffer = Buffer.from(arrayBuffer);
 
     let totalPages = 0;
     let extractedText = "";
+    let usedOcr = false;
 
     try {
       const pdf = await getDocumentProxy(uint8Array);
@@ -52,7 +80,7 @@ export async function POST(request: Request) {
       if (totalPages > LIMITS.MAX_PAGES) {
         return NextResponse.json(
           {
-            error: `Este PDF tem ${totalPages} páginas e passa do limite de ${LIMITS.MAX_PAGES} páginas da primeira versão. Envie um arquivo menor ou cole apenas o trecho mais importante que você quer entender.`,
+            error: `Este PDF tem ${totalPages} páginas (limite atual de ${LIMITS.MAX_PAGES} páginas). Separe as páginas principais ou cole o trecho desejado.`,
           },
           { status: 400 }
         );
@@ -70,23 +98,31 @@ export async function POST(request: Request) {
       );
     }
 
+    // Se parece PDF escaneado (foto sem texto selecionável), usa OCR gratuito via Gemini!
+    if (extractedText.length < LIMITS.MIN_PDF_TEXT_CHARS) {
+      try {
+        const ocrText = await extractTextWithGeminiOCR(buffer);
+        if (ocrText.length >= LIMITS.MIN_PDF_TEXT_CHARS) {
+          extractedText = ocrText;
+          usedOcr = true;
+        }
+      } catch (ocrErr) {
+        console.error("Erro no OCR gratuito via Gemini:", ocrErr);
+      }
+    }
+
     if (extractedText.length < LIMITS.MIN_PDF_TEXT_CHARS) {
       return NextResponse.json(
         {
           error:
-            "Não encontramos texto selecionável neste PDF — ele provavelmente foi escaneado como foto. Nesta primeira versão ainda não lemos imagens; tente enviar um PDF com texto selecionável ou colar o trecho manualmente.",
+            "Não conseguimos ler texto suficiente neste PDF mesmo tentando leitura de imagem (OCR). Verifique se a foto está legível ou cole o texto manualmente.",
         },
         { status: 400 }
       );
     }
 
     if (extractedText.length > LIMITS.MAX_CHARS) {
-      return NextResponse.json(
-        {
-          error: `Este PDF tem texto demais (${extractedText.length.toLocaleString("pt-BR")} caracteres; o limite desta versão é ${LIMITS.MAX_CHARS.toLocaleString("pt-BR")}). Envie um arquivo menor ou cole apenas a parte mais importante.`,
-        },
-        { status: 400 }
-      );
+      extractedText = extractedText.slice(0, LIMITS.MAX_CHARS);
     }
 
     return NextResponse.json({
@@ -94,6 +130,7 @@ export async function POST(request: Request) {
       pageCount: totalPages,
       charCount: extractedText.length,
       fileName: file.name.replace(/\.pdf$/i, ""),
+      usedOcr,
     });
   } catch (error) {
     console.error("Erro ao extrair PDF:", error);

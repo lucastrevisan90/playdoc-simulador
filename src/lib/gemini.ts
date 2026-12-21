@@ -1,4 +1,5 @@
 import { GoogleGenAI, Type } from "@google/genai";
+import { prepareTextForAI } from "@/lib/limits";
 import type {
   ConcreteLearnFormat,
   Difficulty,
@@ -125,12 +126,22 @@ export async function generateScenariosWithGemini(
 ): Promise<GeminiResponsePayload> {
   const ai = getGeminiClient();
 
+  const preparedText = prepareTextForAI(params.text);
+
   let modeInstruction = "";
   if (params.mode === "aceite") {
-    modeInstruction = `MODO ESCOLHIDO: "AVALIAR ACEITE".
-O usuário quer entender se vale a pena aceitar ou recusar este documento (contrato, termos de uso, política, regulamento).
-- Foque as 5 situações nos pontos mais críticos, pegadinhas, multas, renovações automáticas, perda de direitos, privacidade, prazos escondidos ou obrigações pesadas que estão NO TEXTO.
-- No objeto "verdict", preencha "recommendation" com "aceitar", "atencao" ou "recusar" de forma honesta com base apenas no texto.`;
+    modeInstruction = `MODO ESCOLHIDO: "AVALIAR SE VALE ACEITAR (ANÁLISE DE ADERÊNCIA)".
+ATENÇÃO: Aqui o objetivo NÃO é dar nota de certo/errado como numa prova escolar. O objetivo é levantar os 5 PONTOS MAIS CRÍTICOS deste documento (obrigações, multas, prazos, privacidade, renovação automática, riscos ou condições exigidas) e fazer 5 PERGUNTAS DE ADERÊNCIA para a pessoa responder conforme a realidade dela.
+- Em cada situação ("situation"), explique claramente o ponto crítico real que está no documento e pergunte como a pessoa se sente / se ela topa essa condição na prática.
+- Para as 3 opções (A, B e C), crie 3 posicionamentos honestos e realistas para a pessoa escolher (variando a ordem das letras entre as 5 rodadas!):
+  * Uma opção com "alignment": "alinhado" (a pessoa topa / está tranquila com essa exigência).
+  * Uma opção com "alignment": "ressalva" (a pessoa fica em dúvida, só toparia negociando ou com cuidado extra).
+  * Uma opção com "alignment": "incompativel" (a pessoa não aceita essa condição de jeito nenhum).
+- Em "correctOptionId", coloque a letra da opção "alinhado" (apenas para manter compatibilidade técnica).
+- Em "explanation", explique em 1 ou 2 frases diretas qual é o impacto prático dessa cláusula na vida de quem assina/aceita.
+- No objeto "verdict":
+  * Preencha "recommendation" com "aceitar", "atencao" ou "recusar" com base no equilíbrio geral do documento.
+  * Preencha "notRecommendedIf" com 3 a 4 frases diretas começando com "Não recomendo se..." mostrando exatamente para quem este documento é uma furada.`;
   } else if (params.mode === "conhecimento") {
     modeInstruction = `MODO ESCOLHIDO: "TESTAR CONHECIMENTO".
 O usuário quer fixar e testar o que aprendeu deste conteúdo (apostila, resumo, artigo, guia ou material de estudo).
@@ -180,7 +191,7 @@ TÍTULO DO DOCUMENTO: ${params.documentTitle}
 
 CONTEÚDO DO DOCUMENTO:
 """
-${params.text}
+${preparedText}
 """`;
 
   const parsed = await generateJsonWithRetry<GeminiResponsePayload>(async () => {
@@ -207,6 +218,10 @@ ${params.text}
                   type: Type.ARRAY,
                   items: { type: Type.STRING },
                 },
+                notRecommendedIf: {
+                  type: Type.ARRAY,
+                  items: { type: Type.STRING },
+                },
               },
               required: ["headline", "summary", "keyPoints"],
             },
@@ -225,6 +240,10 @@ ${params.text}
                       properties: {
                         id: { type: Type.STRING, enum: ["A", "B", "C"] },
                         text: { type: Type.STRING },
+                        alignment: {
+                          type: Type.STRING,
+                          enum: ["alinhado", "ressalva", "incompativel"],
+                        },
                       },
                       required: ["id", "text"],
                     },
@@ -273,6 +292,9 @@ ${params.text}
       keyPoints: Array.isArray(parsed.verdict?.keyPoints)
         ? parsed.verdict.keyPoints.slice(0, 4)
         : [],
+      notRecommendedIf: Array.isArray(parsed.verdict?.notRecommendedIf)
+        ? parsed.verdict.notRecommendedIf.slice(0, 4)
+        : undefined,
     },
     scenarios: normalizedScenarios,
   };
@@ -290,6 +312,7 @@ export async function generateLearningExperienceWithGemini(
   params: LearnParams
 ): Promise<LearnSession> {
   const ai = getGeminiClient();
+  const preparedText = prepareTextForAI(params.text);
 
   let targetFormat: ConcreteLearnFormat;
   let formatReason: string | undefined;
@@ -331,7 +354,7 @@ ${baseGroundingRules}
 TÍTULO: ${params.documentTitle}
 DOCUMENTO:
 """
-${params.text}
+${preparedText}
 """`,
       config: {
         systemInstruction: PT_BR_SYSTEM_INSTRUCTION,
@@ -417,7 +440,7 @@ ${baseGroundingRules}
 TÍTULO: ${params.documentTitle}
 DOCUMENTO:
 """
-${params.text}
+${preparedText}
 """`,
       config: {
         systemInstruction: PT_BR_SYSTEM_INSTRUCTION,
@@ -511,7 +534,7 @@ ${baseGroundingRules}
 TÍTULO: ${params.documentTitle}
 DOCUMENTO:
 """
-${params.text}
+${preparedText}
 """`,
       config: {
         systemInstruction: PT_BR_SYSTEM_INSTRUCTION,
@@ -595,7 +618,7 @@ ${baseGroundingRules}
 TÍTULO: ${params.documentTitle}
 DOCUMENTO:
 """
-${params.text}
+${preparedText}
 """`,
     config: {
       systemInstruction: PT_BR_SYSTEM_INSTRUCTION,

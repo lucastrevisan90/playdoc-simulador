@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { GameScreen } from "@/components/GameScreen";
 import { LearnScreen } from "@/components/LearnScreen";
 import { LoadingScreen } from "@/components/LoadingScreen";
@@ -13,10 +13,13 @@ import type {
   GameSession,
   LearnFormatChoice,
   LearnSession,
+  LocalHistoryItem,
   OptionId,
   QuizMode,
   UserAnswer,
 } from "@/types/game";
+
+const HISTORY_STORAGE_KEY = "playdoc_history_v1";
 
 type Screen = "upload" | "loading" | "learn" | "game" | "summary";
 
@@ -45,6 +48,43 @@ export default function HomePage() {
   const [answers, setAnswers] = useState<UserAnswer[]>([]);
   const [attemptNumber, setAttemptNumber] = useState(1);
   const [seenTitles, setSeenTitles] = useState<string[]>([]);
+  const [history, setHistory] = useState<LocalHistoryItem[]>([]);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(HISTORY_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) setHistory(parsed);
+      }
+    } catch {
+      // Ignora se localStorage estiver bloqueado
+    }
+  }, []);
+
+  const saveHistoryEntry = (entry: LocalHistoryItem) => {
+    setHistory((prev) => {
+      const updated = [entry, ...prev].slice(0, 10);
+      try {
+        window.localStorage.setItem(
+          HISTORY_STORAGE_KEY,
+          JSON.stringify(updated)
+        );
+      } catch {
+        // Ignora erro de quota
+      }
+      return updated;
+    });
+  };
+
+  const handleClearHistory = () => {
+    setHistory([]);
+    try {
+      window.localStorage.removeItem(HISTORY_STORAGE_KEY);
+    } catch {
+      // Ignora
+    }
+  };
 
   const generateLearning = async (
     source: ActiveSource,
@@ -229,13 +269,21 @@ export default function HomePage() {
     const currentScenario = session.scenarios[currentIndex];
     if (answers.some((a) => a.scenarioId === currentScenario.id)) return;
 
+    const selectedOption = currentScenario.options.find(
+      (o) => o.id === optionId
+    );
     const isCorrect = optionId === currentScenario.correctOptionId;
+    const alignment =
+      selectedOption?.alignment ??
+      (isCorrect ? "alinhado" : "incompativel");
+
     setAnswers((prev) => [
       ...prev,
       {
         scenarioId: currentScenario.id,
         selectedOptionId: optionId,
         isCorrect,
+        alignment,
       },
     ]);
   };
@@ -246,6 +294,31 @@ export default function HomePage() {
       setCurrentIndex((prev) => prev + 1);
       window.scrollTo({ top: 0, behavior: "smooth" });
     } else {
+      const scoreLabel =
+        session.mode === "aceite"
+          ? `${Math.round(
+              answers.reduce(
+                (acc, a) =>
+                  acc +
+                  (a.alignment === "alinhado"
+                    ? 100
+                    : a.alignment === "ressalva"
+                      ? 50
+                      : 0),
+                0
+              ) / Math.max(1, answers.length)
+            )}% de aderência`
+          : `${answers.filter((a) => a.isCorrect).length}/${session.scenarios.length} acertos`;
+
+      saveHistoryEntry({
+        id: `${Date.now()}`,
+        documentTitle: session.documentTitle,
+        mode: session.mode,
+        dateIso: new Date().toISOString(),
+        scoreLabel,
+        verdictSummary: session.verdict.headline,
+      });
+
       setScreen("summary");
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
@@ -290,6 +363,8 @@ export default function HomePage() {
           onStartFromExample={handleStartFromExample}
           errorMessage={errorMessage}
           onClearError={() => setErrorMessage(null)}
+          history={history}
+          onClearHistory={handleClearHistory}
         />
       )}
 
