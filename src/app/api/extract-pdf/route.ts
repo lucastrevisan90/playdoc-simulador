@@ -1,7 +1,7 @@
 import { GoogleGenAI } from "@google/genai";
 import { NextResponse } from "next/server";
 import { extractText, getDocumentProxy } from "unpdf";
-import { LIMITS } from "@/lib/limits";
+import { checkRateLimit, LIMITS } from "@/lib/limits";
 
 export const runtime = "nodejs";
 
@@ -32,6 +32,19 @@ async function extractTextWithGeminiOCR(buffer: Buffer): Promise<string> {
 
 export async function POST(request: Request) {
   try {
+    const forwardedFor = request.headers.get("x-forwarded-for");
+    const ip = forwardedFor?.split(",")[0]?.trim() || "local-user";
+
+    const rateCheck = checkRateLimit(ip);
+    if (!rateCheck.allowed) {
+      return NextResponse.json(
+        {
+          error: `Muitos arquivos enviados em pouco tempo. Aguarde cerca de ${Math.ceil(rateCheck.retryAfterSeconds / 60)} minuto(s) e tente novamente.`,
+        },
+        { status: 429 }
+      );
+    }
+
     const formData = await request.formData();
     const file = formData.get("file");
 

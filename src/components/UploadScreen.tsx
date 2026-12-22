@@ -11,6 +11,7 @@ import {
   GraduationCap,
   HelpCircle,
   Layers,
+  Link2,
   MessageCircle,
   Play,
   ShieldCheck,
@@ -39,6 +40,7 @@ interface UploadScreenProps {
   onDifficultyChange: (difficulty: Difficulty) => void;
   onStartFromText: (text: string, title: string) => void;
   onStartFromPdf: (file: File) => void;
+  onStartFromUrl: (url: string) => void;
   onStartFromExample: (example: ExampleDocument) => void;
   errorMessage: string | null;
   onClearError: () => void;
@@ -96,15 +98,17 @@ export function UploadScreen({
   onDifficultyChange,
   onStartFromText,
   onStartFromPdf,
+  onStartFromUrl,
   onStartFromExample,
   errorMessage,
   onClearError,
   history,
   onClearHistory,
 }: UploadScreenProps) {
-  const [inputTab, setInputTab] = useState<"pdf" | "text">("pdf");
+  const [inputTab, setInputTab] = useState<"pdf" | "text" | "url">("pdf");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [pastedText, setPastedText] = useState("");
+  const [pastedUrl, setPastedUrl] = useState("");
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -131,12 +135,18 @@ export function UploadScreen({
   const canStart =
     inputTab === "pdf"
       ? Boolean(selectedFile)
-      : pastedText.trim().length >= LIMITS.MIN_CHARS;
+      : inputTab === "url"
+        ? pastedUrl.trim().length >= 8
+        : pastedText.trim().length >= LIMITS.MIN_CHARS;
 
   const handleSubmit = () => {
     onClearError();
     if (inputTab === "pdf" && selectedFile) {
       onStartFromPdf(selectedFile);
+      return;
+    }
+    if (inputTab === "url" && pastedUrl.trim().length > 0) {
+      onStartFromUrl(pastedUrl.trim());
       return;
     }
     if (inputTab === "text" && pastedText.trim().length > 0) {
@@ -367,7 +377,7 @@ export function UploadScreen({
         <div className="mb-6">
           <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
             <label className="text-sm font-bold text-slate-800">
-              2. Envie o PDF ou cole o texto
+              2. Envie o PDF, cole o texto ou um link
             </label>
             <div className="inline-flex rounded-lg bg-slate-100 p-1 text-xs font-semibold">
               <button
@@ -397,6 +407,20 @@ export function UploadScreen({
                 }`}
               >
                 Colar texto
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setInputTab("url");
+                  onClearError();
+                }}
+                className={`rounded-md px-3 py-1.5 transition ${
+                  inputTab === "url"
+                    ? "bg-white text-slate-900 shadow-xs"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                Colar link
               </button>
             </div>
           </div>
@@ -465,6 +489,32 @@ export function UploadScreen({
                   </p>
                 </div>
               )}
+            </div>
+          ) : inputTab === "url" ? (
+            <div className="rounded-xl border border-slate-300 bg-slate-50/50 p-5">
+              <div className="mb-2 flex items-center gap-2 text-xs font-bold text-slate-700">
+                <Link2 className="h-4 w-4 text-indigo-600" />
+                Cole o endereço de uma página pública (ex.: Termos de Uso,
+                Política de Privacidade ou Regulamento)
+              </div>
+              <input
+                type="url"
+                value={pastedUrl}
+                onChange={(e) => {
+                  setPastedUrl(e.target.value);
+                  if (errorMessage) onClearError();
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && canStart) handleSubmit();
+                }}
+                placeholder="https://exemplo.com.br/termos-de-uso"
+                className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+              />
+              <p className="mt-2 text-xs text-slate-500">
+                Funciona com páginas públicas da internet. Se o site exigir
+                login ou bloquear leitura automática, basta copiar o texto e
+                usar a aba <strong>Colar texto</strong>.
+              </p>
             </div>
           ) : (
             <div>

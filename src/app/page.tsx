@@ -249,6 +249,42 @@ export default function HomePage() {
     await dispatchStart({ text, title });
   };
 
+  const handleStartFromUrl = async (url: string) => {
+    setErrorMessage(null);
+    setLoadingTitle(url);
+    setLoadingMode(mode);
+    setIsRetryLoading(false);
+    setScreen("loading");
+
+    try {
+      const extractRes = await fetch("/api/extract-url", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+      });
+
+      const extractData = await extractRes.json();
+
+      if (!extractRes.ok) {
+        setErrorMessage(
+          extractData?.error || "Não foi possível ler esse link."
+        );
+        setScreen("upload");
+        return;
+      }
+
+      await dispatchStart({
+        text: extractData.text,
+        title: extractData.title || url,
+      });
+    } catch {
+      setErrorMessage(
+        "Não conseguimos ler esse link agora. Tente copiar o conteúdo e usar a aba 'Colar texto'."
+      );
+      setScreen("upload");
+    }
+  };
+
   const handleStartFromExample = async (example: ExampleDocument) => {
     await dispatchStart({
       text: example.sourceText,
@@ -360,6 +396,7 @@ export default function HomePage() {
           onDifficultyChange={setDifficulty}
           onStartFromText={handleStartFromText}
           onStartFromPdf={handleStartFromPdf}
+          onStartFromUrl={handleStartFromUrl}
           onStartFromExample={handleStartFromExample}
           errorMessage={errorMessage}
           onClearError={() => setErrorMessage(null)}

@@ -1,10 +1,15 @@
 "use client";
 
+import { useState } from "react";
 import {
   AlertTriangle,
   BookOpen,
+  Check,
   CheckCircle2,
+  Copy,
   FilePlus2,
+  Mail,
+  MessageCircle,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
@@ -32,6 +37,7 @@ export function SummaryScreen({
   onRetryNewQuestions,
   onStartAnotherDocument,
 }: SummaryScreenProps) {
+  const [copied, setCopied] = useState(false);
   const isAdherenceMode = session.mode === "aceite";
   const total = session.scenarios.length;
   const correctCount = answers.filter((a) => a.isCorrect).length;
@@ -112,6 +118,50 @@ export function SummaryScreen({
   const adherenceSummary = getAdherenceVerdict();
   const AdherenceIcon = adherenceSummary.icon;
 
+  const buildShareText = () => {
+    const appUrl =
+      typeof window !== "undefined"
+        ? window.location.origin
+        : "https://playdoc-simulador.vercel.app";
+
+    if (isAdherenceMode) {
+      const alerts =
+        session.verdict.notRecommendedIf &&
+        session.verdict.notRecommendedIf.length > 0
+          ? `\n\nPontos de atenção:\n${session.verdict.notRecommendedIf
+              .map((item) => `- ${item}`)
+              .join("\n")}`
+          : "";
+
+      return `Análise no PlayDoc — ${session.documentTitle}\nResultado: ${adherencePercent}% de aderência (${adherenceSummary.label}).\nResumo: ${session.verdict.headline}${alerts}\n\nTeste também: ${appUrl}`;
+    }
+
+    return `Simulação no PlayDoc — ${session.documentTitle}\nResultado: ${correctCount}/${total} acertos (${score} pts).\nResumo: ${session.verdict.headline}\n\nTeste também: ${appUrl}`;
+  };
+
+  const handleShareWhatsApp = () => {
+    const text = encodeURIComponent(buildShareText());
+    window.open(`https://wa.me/?text=${text}`, "_blank", "noopener,noreferrer");
+  };
+
+  const handleShareEmail = () => {
+    const subject = encodeURIComponent(
+      `Resumo PlayDoc: ${session.documentTitle}`
+    );
+    const body = encodeURIComponent(buildShareText());
+    window.location.href = `mailto:?subject=${subject}&body=${body}`;
+  };
+
+  const handleCopySummary = async () => {
+    try {
+      await navigator.clipboard.writeText(buildShareText());
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      // Ignora se o navegador bloquear área de transferência
+    }
+  };
+
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
       {/* Resultado Principal */}
@@ -186,6 +236,46 @@ export function SummaryScreen({
           >
             <FilePlus2 className="h-4 w-4" />
             Jogar outro arquivo
+          </button>
+        </div>
+
+        {/* Compartilhar resultado (WhatsApp, E-mail, Copiar) */}
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-2 border-t border-slate-100 pt-4">
+          <span className="mr-1 text-xs font-semibold text-slate-400">
+            Compartilhar resumo:
+          </span>
+          <button
+            type="button"
+            onClick={handleShareWhatsApp}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 transition hover:bg-emerald-100"
+          >
+            <MessageCircle className="h-3.5 w-3.5" />
+            WhatsApp
+          </button>
+          <button
+            type="button"
+            onClick={handleShareEmail}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 transition hover:bg-slate-100"
+          >
+            <Mail className="h-3.5 w-3.5" />
+            E-mail
+          </button>
+          <button
+            type="button"
+            onClick={handleCopySummary}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 transition hover:bg-slate-50"
+          >
+            {copied ? (
+              <>
+                <Check className="h-3.5 w-3.5 text-emerald-600" />
+                Copiado!
+              </>
+            ) : (
+              <>
+                <Copy className="h-3.5 w-3.5" />
+                Copiar texto
+              </>
+            )}
           </button>
         </div>
       </section>
